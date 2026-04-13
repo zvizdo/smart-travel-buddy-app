@@ -72,15 +72,20 @@ conda activate travel-app
 cd mcpserver && uvicorn src.main:app --reload --port 8080
 ```
 
+### Running tests
+
+```bash
+# Python (backend + shared)
+conda activate travel-app
+PYTHONPATH=. pytest backend/tests shared/tests
+
+# Frontend
+cd frontend && pnpm test
+```
+
 ## Deployment
 
-Three Cloud Run services in `europe-west1`, GCP project `YOUR_GCP_PROJECT_ID`.
-
-| Service | URL |
-|---|---|
-| Frontend | `https://smart-travel-buddy.example.run.app` |
-| Backend | `https://smart-travel-buddy-backend.example.run.app` |
-| MCP Server | `https://smart-travel-buddy-mcpserver.example.run.app` |
+Three Cloud Run services in `europe-west1`, GCP project `YOUR_GCP_PROJECT_ID` (frontend, backend, MCP server).
 
 ### Deploy script
 
