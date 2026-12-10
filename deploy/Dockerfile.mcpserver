@@ -23,6 +23,11 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 COPY --from=builder /app/mcpserver /app/mcpserver
 COPY skill/ /app/skill/
 
+RUN groupadd --gid 10001 --system appuser && \
+    useradd --uid 10001 --gid 10001 --system --no-create-home --shell /usr/sbin/nologin appuser
+
+USER appuser
+
 # Cloud Run injects PORT (default 8080)
 ENV PORT=8080
 

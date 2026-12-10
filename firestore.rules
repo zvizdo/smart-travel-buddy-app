@@ -97,18 +97,21 @@ service cloud.firestore {
 
       // ─── Invite Links ─────────────────────────────────────
       match /invite_links/{token} {
-        // Anyone authenticated can read (needed for claiming)
-        allow read: if isAuthenticated();
+        // Invite claiming is handled by the backend Admin SDK; restrict client reads to admins
+        allow read: if isAuthenticated() && hasRole(tripId, ['admin']);
         allow create: if isAuthenticated() && hasRole(tripId, ['admin']);
         allow update: if isAuthenticated() && hasRole(tripId, ['admin']);
       }
 
       // ─── Notifications ────────────────────────────────────
       match /notifications/{notifId} {
-        // Participants can read notifications targeted at them
-        allow read: if isAuthenticated() && isParticipant(tripId);
-        // Participants can update (mark as read)
-        allow update: if isAuthenticated() && isParticipant(tripId);
+        // Participants can only read notifications targeted at them
+        allow read: if isAuthenticated() && isParticipant(tripId)
+                    && request.auth.uid in resource.data.target_user_ids;
+        // Participants can only mark their own targeted notifications as read
+        allow update: if isAuthenticated() && isParticipant(tripId)
+                      && request.auth.uid in resource.data.target_user_ids
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_by']);
         // Create restricted to server (Admin SDK bypasses rules)
       }
     }

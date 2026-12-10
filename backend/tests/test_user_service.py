@@ -44,3 +44,44 @@ class TestUserService:
 
         assert result is None
         svc._user_repo.get_user.assert_awaited_once_with("uid1")
+
+    @pytest.mark.asyncio
+    async def test_get_users_batch_omits_email(self):
+        from shared.models import User
+
+        svc = self._make_service()
+        svc._user_repo.get_users_by_ids = AsyncMock(
+            return_value={
+                "uid1": User(
+                    id="uid1",
+                    display_name="Alice",
+                    email="alice@example.com",
+                    location_tracking_enabled=True,
+                )
+            }
+        )
+
+        result = await svc.get_users_batch(["uid1", "uid_missing"])
+
+        assert result == {
+            "uid1": {
+                "display_name": "Alice",
+                "location_tracking_enabled": True,
+            },
+            "uid_missing": {
+                "display_name": "uid_missing",
+                "location_tracking_enabled": False,
+            },
+        }
+        assert "email" not in result["uid1"]
+        assert "email" not in result["uid_missing"]
+
+    @pytest.mark.asyncio
+    async def test_get_users_batch_empty_skips_repo(self):
+        svc = self._make_service()
+        svc._user_repo.get_users_by_ids = AsyncMock()
+
+        result = await svc.get_users_batch([])
+
+        assert result == {}
+        svc._user_repo.get_users_by_ids.assert_not_awaited()

@@ -109,7 +109,9 @@ class UserService:
         await self._user_repo.deactivate_api_key(uid, key_id)
 
     async def get_users_batch(self, uids: list[str]) -> dict[str, dict]:
-        """Get display names for a batch of user IDs. Parallel fetch."""
+        """Get display names and location sharing flags for a batch of user IDs."""
+        if not uids:
+            return {}
         found = await self._user_repo.get_users_by_ids(uids)
         result: dict[str, dict] = {}
         for uid in uids:
@@ -117,13 +119,11 @@ class UserService:
             if user:
                 result[uid] = {
                     "display_name": user.display_name,
-                    "email": user.email,
                     "location_tracking_enabled": user.location_tracking_enabled,
                 }
             else:
                 result[uid] = {
                     "display_name": uid,
-                    "email": "",
                     "location_tracking_enabled": False,
                 }
         return result

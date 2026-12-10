@@ -189,7 +189,7 @@ export default function TripLayout({ children }: { children: ReactNode }) {
     api
       .post<{ users: Record<string, { display_name: string; location_tracking_enabled: boolean }> }>(
         "/users/batch",
-        { user_ids: uids },
+        { user_ids: uids, trip_id: tripId },
       )
       .then((res) => {
         if (!cancelled) setUserDataMap(res.users);
@@ -202,7 +202,7 @@ export default function TripLayout({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [rawTrip?.participants, enrichmentAttempt]);
+  }, [rawTrip?.participants, tripId, enrichmentAttempt]);
 
   const trip = useMemo(() => {
     if (!rawTrip) return null;

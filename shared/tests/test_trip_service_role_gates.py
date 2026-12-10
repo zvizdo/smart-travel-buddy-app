@@ -140,6 +140,7 @@ class TestGatesArePresent:
             "verify_participant",
             "require_editor",
             "require_admin",
+            "require_plan_editable",
             "resolve_participant",
         ],
     )
@@ -149,3 +150,84 @@ class TestGatesArePresent:
             f"depend on it. See mcpserver/src/tools/_helpers.py."
         )
         assert callable(getattr(TripService, method_name))
+
+
+class TestRequirePlanEditable:
+    """Planners may only mutate draft plans; admins may mutate any plan."""
+
+    @pytest.mark.asyncio
+    async def test_admin_allowed_without_plan_fetch(self):
+        svc = _svc()
+        svc._plan_repo = MagicMock()
+        svc._plan_repo.get_or_raise = AsyncMock()
+
+        await svc.require_plan_editable("t1", "p_active", "admin")
+        svc._plan_repo.get_or_raise.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_planner_allowed_on_draft_plan(self):
+        svc = _svc()
+        svc._plan_repo = MagicMock()
+        svc._plan_repo.get_or_raise = AsyncMock(
+            return_value={"id": "p_draft", "status": "draft"}
+        )
+
+        await svc.require_plan_editable("t1", "p_draft", "planner")
+        svc._plan_repo.get_or_raise.assert_awaited_once_with("p_draft", trip_id="t1")
+
+    @pytest.mark.asyncio
+    async def test_planner_rejected_on_active_plan(self):
+        svc = _svc()
+        svc._plan_repo = MagicMock()
+        svc._plan_repo.get_or_raise = AsyncMock(
+            return_value={"id": "p_active", "status": "active"}
+        )
+
+        with pytest.raises(PermissionError, match="draft plans"):
+            await svc.require_plan_editable("t1", "p_active", "planner")
+
+    @pytest.mark.asyncio
+    async def test_planner_rejected_on_archived_plan(self):
+        svc = _svc()
+        svc._plan_repo = MagicMock()
+        svc._plan_repo.get_or_raise = AsyncMock(
+            return_value={"id": "p_arch", "status": "archived"}
+        )
+
+        with pytest.raises(PermissionError, match="draft plans"):
+            await svc.require_plan_editable("t1", "p_arch", "planner")
+
+    @pytest.mark.asyncio
+    async def test_viewer_rejected(self):
+        svc = _svc()
+        svc._plan_repo = MagicMock()
+        svc._plan_repo.get_or_raise = AsyncMock()
+
+        with pytest.raises(PermissionError, match="admin, planner"):
+            await svc.require_plan_editable("t1", "p_draft", "viewer")
+        svc._plan_repo.get_or_raise.assert_not_awaited()
+
+
+class TestGetCoParticipantIds:
+    @pytest.mark.asyncio
+    async def test_collects_self_and_trip_co_participants(self):
+        svc = _svc()
+        svc._trip_repo = MagicMock()
+        svc._trip_repo.list_by_user = AsyncMock(
+            return_value=[
+                {"id": "t1", "participants": {"u1": {"role": "admin"}, "u2": {"role": "viewer"}}},
+                {"id": "t2", "participants": {"u1": {"role": "planner"}, "u3": {"role": "admin"}}},
+            ]
+        )
+
+        result = await svc.get_co_participant_ids("u1")
+        assert result == {"u1", "u2", "u3"}
+
+    @pytest.mark.asyncio
+    async def test_includes_self_even_with_no_trips(self):
+        svc = _svc()
+        svc._trip_repo = MagicMock()
+        svc._trip_repo.list_by_user = AsyncMock(return_value=[])
+
+        result = await svc.get_co_participant_ids("u1")
+        assert result == {"u1"}

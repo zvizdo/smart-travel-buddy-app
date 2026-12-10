@@ -13,7 +13,7 @@ doesn't inject them skips those subcollections during cascading delete.
 import asyncio
 from datetime import UTC, datetime
 
-from shared.models import Participant, Trip, TripRole
+from shared.models import Participant, PlanStatus, Trip, TripRole
 from shared.repositories.action_repository import ActionRepository
 from shared.repositories.edge_repository import EdgeRepository
 from shared.repositories.invite_link_repository import InviteLinkRepository
@@ -106,6 +106,33 @@ class TripService:
             raise PermissionError(
                 "This action requires the admin role"
             )
+
+    async def require_plan_editable(
+        self, trip_id: str, plan_id: str, role: str
+    ) -> None:
+        """Enforce that structural edits are allowed for this role on this plan.
+
+        Admins can edit any plan. Planners can only edit draft plans.
+        Mirrors ``backend.src.auth.permissions.require_plan_editable``.
+        """
+        self.require_editor(role)
+        if role == TripRole.PLANNER.value:
+            plan_data = await self._plan_repo.get_or_raise(
+                plan_id, trip_id=trip_id
+            )
+            if plan_data.get("status") != PlanStatus.DRAFT.value:
+                raise PermissionError(
+                    "Planners can only edit draft plans. "
+                    "Clone the active plan to create a draft version."
+                )
+
+    async def get_co_participant_ids(self, user_id: str) -> set[str]:
+        """Return all user IDs sharing at least one trip with ``user_id`` (plus self)."""
+        trips = await self._trip_repo.list_by_user(user_id)
+        co_participants: set[str] = {user_id}
+        for trip in trips:
+            co_participants.update(trip.get("participants", {}).keys())
+        return co_participants
 
     async def resolve_participant(
         self, trip_id: str, user_id: str

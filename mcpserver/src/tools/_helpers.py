@@ -10,14 +10,18 @@ Analytics (``mcp_tool_called``) is fired by ``AnalyticsMiddleware`` around
 every call, not by these gates.
 """
 
+from __future__ import annotations
+
 import functools
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Context
 from mcpserver.src.auth.api_key_auth import RateLimitError, get_user_id
-from mcpserver.src.main import AppContext
+
+if TYPE_CHECKING:
+    from mcpserver.src.main import AppContext
 
 from shared.dag.cycle import CycleDetectedError
 
@@ -127,17 +131,27 @@ async def resolve_trip_plan(
     ctx: Context,
     trip_id: str,
     plan_id: str | None = None,
+    *,
+    require_editable: bool = True,
 ) -> tuple[str, str, str]:
     """Resolve user_id, verify participant + editor role, and resolve plan_id.
 
+    When ``require_editable`` is True (the default), enforces that planners can
+    only mutate ``draft`` plans (matching backend ``require_plan_editable``).
+    Pass ``require_editable=False`` for editor tools that only read the source
+    plan (e.g. ``create_plan`` cloning an active plan into a new draft).
+
     Returns (user_id, plan_id, trip_name).
-    Raises PermissionError if user is not an admin/planner.
+    Raises PermissionError if user is not an admin/planner or if a planner
+    attempts to mutate a non-draft plan.
     Raises ValueError if trip has no active plan and no plan_id provided.
     """
     user_id, trip_data, role = await _resolve_trip_and_role(ctx, trip_id)
     app: AppContext = ctx.lifespan_context
     app.trip_service.require_editor(role)
     resolved_plan_id = _resolve_plan(trip_data, plan_id)
+    if require_editable:
+        await app.trip_service.require_plan_editable(trip_id, resolved_plan_id, role)
     return user_id, resolved_plan_id, trip_data.get("name", trip_id)
 
 

@@ -96,20 +96,23 @@ async def import_build(
     as they are created, so the frontend can watch via onSnapshot.
     """
     trip = await trip_service.get_trip(trip_id, user["uid"])
-    require_role(trip, user["uid"], TripRole.ADMIN, TripRole.PLANNER)
+    role = require_role(trip, user["uid"], TripRole.ADMIN, TripRole.PLANNER)
 
-    # Create an empty plan for the agent to populate
+    # Only admins may create an ACTIVE plan or overwrite active_plan_id.
+    # Planners receive a DRAFT plan so they cannot replace the active route.
+    is_admin = role == TripRole.ADMIN
     plan = Plan(
         id=generate_id("p"),
-        name="Main Route",
-        status=PlanStatus.ACTIVE,
+        name="Main Route" if is_admin else "Imported Draft",
+        status=PlanStatus.ACTIVE if is_admin else PlanStatus.DRAFT,
         created_by=user["uid"],
         created_at=datetime.now(UTC),
     )
     await plan_repo.create_plan(trip_id, plan)
 
-    # Set as active plan
-    await dag_service.set_active_plan(trip_id, plan.id)
+    if is_admin:
+        # Set as active plan
+        await dag_service.set_active_plan(trip_id, plan.id)
 
     # Run the build agent — nodes/edges are written to Firestore as they're created
     messages = [m.model_dump() for m in body.messages]
