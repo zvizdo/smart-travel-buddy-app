@@ -38,7 +38,7 @@ async def create_plan(
     Returns: The new plan with clone statistics (nodes_cloned, edges_cloned, actions_cloned).
     """
     user_id, resolved_source_plan_id, _ = await resolve_trip_plan(
-        ctx, trip_id, source_plan_id
+        ctx, trip_id, source_plan_id, require_editable=False
     )
     app: AppContext = ctx.lifespan_context
 

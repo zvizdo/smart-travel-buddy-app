@@ -19,21 +19,21 @@ async def get_current_user(
     """
     try:
         decoded_token = await asyncio.to_thread(
-            auth.verify_id_token, credentials.credentials
+            auth.verify_id_token, credentials.credentials, check_revoked=True
         )
         return decoded_token
-    except auth.InvalidIdTokenError as exc:
+    except auth.RevokedIdTokenError as exc:
         raise HTTPException(
             status_code=401,
-            detail={"error": {"code": "UNAUTHORIZED", "message": "Invalid ID token"}},
+            detail={"error": {"code": "UNAUTHORIZED", "message": "Revoked ID token"}},
         ) from exc
     except auth.ExpiredIdTokenError as exc:
         raise HTTPException(
             status_code=401,
             detail={"error": {"code": "UNAUTHORIZED", "message": "Expired ID token"}},
         ) from exc
-    except auth.RevokedIdTokenError as exc:
+    except auth.InvalidIdTokenError as exc:
         raise HTTPException(
             status_code=401,
-            detail={"error": {"code": "UNAUTHORIZED", "message": "Revoked ID token"}},
+            detail={"error": {"code": "UNAUTHORIZED", "message": "Invalid ID token"}},
         ) from exc

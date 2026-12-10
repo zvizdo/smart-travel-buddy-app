@@ -26,6 +26,7 @@ class UpdateProfileRequest(BaseModel):
 
 class BatchUsersRequest(BaseModel):
     user_ids: list[str] = Field(max_length=50)
+    trip_id: str | None = None
 
 
 class CreateApiKeyRequest(BaseModel):
@@ -82,9 +83,18 @@ async def batch_users(
     body: BatchUsersRequest,
     user: dict = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service),
+    trip_service: TripService = Depends(get_trip_service),
 ):
-    """Get display names for a batch of user IDs."""
-    result = await user_service.get_users_batch(body.user_ids)
+    """Get display names for a batch of user IDs who share a trip with the caller."""
+    caller_uid = user["uid"]
+    if body.trip_id is not None:
+        trip = await trip_service.get_trip(body.trip_id, caller_uid)
+        allowed_uids = set(trip.participants.keys()) | {caller_uid}
+    else:
+        allowed_uids = await trip_service.get_co_participant_ids(caller_uid)
+
+    authorized_uids = [uid for uid in body.user_ids if uid in allowed_uids]
+    result = await user_service.get_users_batch(authorized_uids)
     return {"users": result}
 
 
